@@ -41,7 +41,7 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
 const SUPABASE_URL='https://trbdgeezgjgrnijhiqak.supabase.co';
-const SUPABASE_KEY='sb_publishable_-ZRjZl6S97nBu6cNjz7beA_hgOskaCd';
+const SUPABASE_KEY='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InRyYmRnZWV6Z2pncm5pamhpcWFrIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTg3ODczNzAsImV4cCI6MjExNDM2MzM3MH0.6Y4rycGBv6wloiBI8XWNsaNqXyognVy2QluymAqXaVE';
 const db=window.supabase?.createClient(SUPABASE_URL,SUPABASE_KEY);
 let products=[],cart=[],activeCategory='All',query='',customerCreate=false,sellerOtpSent=false;
 const demo=[{id:'d1',name:'Wireless Bluetooth Headphones',price:3499,category:'Electronics',emoji:'🎧'},{id:'d2',name:'Everyday Style Handbag',price:2499,category:'Fashion',emoji:'👜'},{id:'d3',name:'Modern Table Lamp',price:1899,category:'Home',emoji:'💡'},{id:'d4',name:'Daily Skincare Set',price:1599,category:'Beauty',emoji:'🧴'},{id:'d5',name:'Creative Building Blocks',price:2199,category:'Kids',emoji:'🧸'},{id:'d6',name:'Classic Wrist Watch',price:2999,category:'Fashion',emoji:'⌚'},{id:'d7',name:'Comfort Sneakers',price:3999,category:'Fashion',emoji:'👟'},{id:'d8',name:'Soft Home Cushions',price:999,category:'Home',emoji:'🛋️'}];
