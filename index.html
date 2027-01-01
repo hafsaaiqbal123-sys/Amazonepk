@@ -33,7 +33,9 @@
 </main>
 <footer id="footer"><strong>Amazone<span style="color:var(--green)">pk</span></strong><p>Pakistan's marketplace for everyday shopping.</p><p>Customer support · Seller help · Terms & conditions · Privacy</p><small>© 2027 AmazonePK. All rights reserved.</small></footer>
 <dialog id="authDialog"><div class="modal"><button class="close" onclick="closeDialog('authDialog')">×</button><h2 id="authTitle">Welcome back</h2><p id="authDesc">Sign in or create your customer account.</p><input id="authEmail" type="email" placeholder="Email address"><input id="authPassword" type="password" placeholder="Password"><button class="primary" style="width:100%" onclick="customerAuth()">Continue</button><p>New customer? <button class="switch" onclick="toggleCustomerMode()">Create account</button></p></div></dialog>
-<dialog id="sellerDialog"><div class="modal"><button class="close" onclick="closeDialog('sellerDialog')">×</button><h2>Seller account</h2><p>Seller registration uses phone number only. No email required.</p><input id="sellerName" placeholder="Your name / business name"><input id="sellerPhone" type="tel" placeholder="Phone number with country code, e.g. +923001234567"><input id="sellerOtp" placeholder="OTP code" style="display:none"><button class="primary" id="sellerSend" style="width:100%" onclick="sendSellerOtp()">Send OTP</button><button class="primary" id="sellerVerify" style="width:100%;display:none" onclick="verifySellerOtp()">Verify phone</button><small id="sellerNote">SMS verification must be enabled and an SMS provider configured in Supabase.</small></div></dialog>
+<dialog id="sellerDialog"><div class="modal"><button class="close" onclick="closeDialog('sellerDialog')">×</button><h2>Seller account</h2><p>Seller registration uses phone number only. No email required.</p><input id="sellerName" placeholder="Your name"><input id="sellerStore" placeholder="Store / business name"><input id="sellerPhone" type="tel" placeholder="Phone number with country code, e.g. +923001234567"><input id="sellerOtp" placeholder="OTP code" style="display:none"><button class="primary" id="sellerSend" style="width:100%" onclick="sendSellerOtp()">Send OTP</button><button class="primary" id="sellerVerify" style="width:100%;display:none" onclick="verifySellerOtp()">Verify phone</button><small id="sellerNote">SMS verification must be enabled and an SMS provider configured in Supabase.</small></div></dialog>
+<dialog id="sellerDashDialog"><div class="modal"><button class="close" onclick="closeDialog(\'sellerDashDialog\')">×</button><h2>Seller dashboard</h2><p id="sellerDashStatus"></p><div id="sellerDashContent"></div></div></dialog>
+<dialog id="adminDialog"><div class="modal"><button class="close" onclick="closeDialog(\'adminDialog\')">×</button><h2>Admin dashboard</h2><div id="adminContent"></div></div></dialog>
 <dialog id="cartDialog"><div class="modal"><button class="close" onclick="closeDialog('cartDialog')">×</button><h2>Your cart</h2><div id="cartItems"></div><button class="primary" style="width:100%" onclick="checkout()">Place order (Cash on Delivery)</button></div></dialog>
 <div class="toast" id="toast"></div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
@@ -62,6 +64,48 @@ function openSeller(){sellerOtpSent=false;document.getElementById('sellerOtp').s
 async function sendSellerOtp(){let phone=document.getElementById('sellerPhone').value.trim();if(!/^\+[1-9]\d{7,14}$/.test(phone)){toast('Enter phone number with country code, e.g. +923001234567');return}if(!db){toast('Authentication service unavailable');return}let {error}=await db.auth.signInWithOtp({phone});if(error){toast(error.message);return}sellerOtpSent=true;document.getElementById('sellerOtp').style.display='block';document.getElementById('sellerSend').style.display='none';document.getElementById('sellerVerify').style.display='block';toast('OTP sent if SMS provider is configured')}
 async function verifySellerOtp(){let phone=document.getElementById('sellerPhone').value.trim(),token=document.getElementById('sellerOtp').value.trim();let {data,error}=await db.auth.verifyOtp({phone,token,type:'sms'});if(error){toast(error.message);return}toast('Phone verified. Seller profile setup is the next step.');closeDialog('sellerDialog')}
 function closeDialog(id){document.getElementById(id).close()}
+
+async function verifySellerOtp(){
+ const phone=document.getElementById('sellerPhone').value.trim(), token=document.getElementById('sellerOtp').value.trim(), store=document.getElementById('sellerStore').value.trim();
+ if(!store){toast('Enter your store name');return}
+ const {data,error}=await db.auth.verifyOtp({phone,token,type:'sms'});
+ if(error){toast(error.message);return}
+ const user=data.user;if(!user){toast('Phone verified but session missing');return}
+ const {error:pe}=await db.from('profiles').upsert({id:user.id,full_name:document.getElementById('sellerName').value.trim(),phone},{onConflict:'id'});
+ if(pe){toast('Profile save failed: '+pe.message);return}
+ const {error:se}=await db.from('sellers').upsert({user_id:user.id,store_name:store,phone,status:'pending'},{onConflict:'user_id'});
+ if(se){toast('Seller application failed: '+se.message);return}
+ closeDialog('sellerDialog');toast('Seller application submitted. Waiting for admin approval.');openSellerDashboard();
+}
+async function openSellerDashboard(){
+ const {data:{user}}=await db.auth.getUser();if(!user){openAuth();return}
+ const {data:seller,error}=await db.from('sellers').select('*').eq('user_id',user.id).maybeSingle();
+ if(error){toast(error.message);return}if(!seller){toast('No seller application found');return}
+ document.getElementById('sellerDashStatus').textContent='Store: '+seller.store_name+' • Status: '+seller.status;
+ if(seller.status!=='approved'){document.getElementById('sellerDashContent').innerHTML='<p>Your application is awaiting approval. Product listing unlocks after approval.</p>';document.getElementById('sellerDashDialog').showModal();return}
+ const {data:items,error:ie}=await db.from('products').select('*').eq('seller_id',seller.id);
+ if(ie){toast(ie.message);return}
+ document.getElementById('sellerDashContent').innerHTML='<h3>Add product</h3><input id="spName" placeholder="Product name"><input id="spPrice" type="number" min="0" placeholder="Price (PKR)"><input id="spStock" type="number" min="0" placeholder="Stock"><input id="spDesc" placeholder="Description"><button class="primary" style="width:100%" onclick="createSellerProduct(\''+seller.id+'\')">Submit product</button><h3>Your products</h3>'+(items||[]).map(p=>'<p>'+escapeHtml(p.name)+' • Rs. '+Number(p.price).toLocaleString('en-PK')+' • '+escapeHtml(p.status)+'</p>').join('');
+ document.getElementById('sellerDashDialog').showModal();
+}
+async function createSellerProduct(sellerId){
+ const name=document.getElementById('spName').value.trim(),price=Number(document.getElementById('spPrice').value),stock=Number(document.getElementById('spStock').value),description=document.getElementById('spDesc').value.trim();
+ if(!name||!Number.isFinite(price)||price<0||!Number.isInteger(stock)||stock<0){toast('Enter valid product details');return}
+ const {error}=await db.from('products').insert({seller_id:sellerId,name,price,stock,description,status:'pending'});
+ if(error){toast(error.message);return}toast('Product submitted for approval');openSellerDashboard();
+}
+async function openAdminDashboard(){
+ const {data:{user}}=await db.auth.getUser();if(!user){openAuth();return}
+ const {data:admin,error:ae}=await db.from('admin_users').select('user_id').eq('user_id',user.id).maybeSingle();
+ if(ae||!admin){toast('Admin access only');return}
+ const [s,p]=await Promise.all([db.from('sellers').select('*').order('created_at',{ascending:false}),db.from('products').select('*').order('created_at',{ascending:false})]);
+ if(s.error||p.error){toast((s.error||p.error).message);return}
+ document.getElementById('adminContent').innerHTML='<h3>Seller applications</h3>'+(s.data||[]).map(x=>'<p><b>'+escapeHtml(x.store_name)+'</b> • '+escapeHtml(x.status)+'<br><button class="switch" onclick="setSellerStatus(\''+x.id+'\',\'approved\')">Approve</button> <button class="switch" onclick="setSellerStatus(\''+x.id+'\',\'rejected\')">Reject</button></p>').join('')+'<h3>Product approvals</h3>'+(p.data||[]).map(x=>'<p>'+escapeHtml(x.name)+' • '+escapeHtml(x.status)+'<br><button class="switch" onclick="setProductStatus(\''+x.id+'\',\'active\')">Approve</button> <button class="switch" onclick="setProductStatus(\''+x.id+'\',\'rejected\')">Reject</button></p>').join('');
+ document.getElementById('adminDialog').showModal();
+}
+async function setSellerStatus(id,status){const {error}=await db.from('sellers').update({status}).eq('id',id);if(error)toast(error.message);else{toast('Seller status updated');openAdminDashboard()}}
+async function setProductStatus(id,status){const {error}=await db.from('products').update({status}).eq('id',id);if(error)toast(error.message);else{toast('Product status updated');openAdminDashboard()}}
+
 loadProducts();
 </script>
 </body></html>
